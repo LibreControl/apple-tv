@@ -59,6 +59,19 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@bharper/atv-js@npm:^0.3.4":
+  version: 0.3.4
+  resolution: "@bharper/atv-js@npm:0.3.4"
+  dependencies:
+    "@noble/ciphers": "npm:^2.1.1"
+    bplist-creator: "npm:^0.1.0"
+    bplist-parser: "npm:^0.3.2"
+    fast-srp-hap: "npm:^2.0.4"
+    multicast-dns: "npm:^7.2.5"
+  checksum: 10c0/19376deeba99f41db5e557fb4494d1f7f0d8bccb8297ce1985b98e57713d82723df70973349825f8e8b46185ca32693b0e770c4eb44fc24f39add448d6f844ca
+  languageName: node
+  linkType: hard
+
 "@colors/colors@npm:1.5.0":
   version: 1.5.0
   resolution: "@colors/colors@npm:1.5.0"
@@ -600,19 +613,14 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@librecontrol/apple-tv@workspace:."
   dependencies:
+    "@bharper/atv-js": "npm:^0.3.4"
     "@eslint/js": "npm:^9.27.0"
-    "@noble/ciphers": "npm:^2.2.0"
     "@semantic-release/changelog": "npm:^6.0.3"
     "@semantic-release/git": "npm:^10.0.1"
-    "@types/multicast-dns": "npm:^7.2.4"
     "@types/node": "npm:^22.15.21"
-    bplist-creator: "npm:^0.1.1"
-    bplist-parser: "npm:^0.3.2"
     eslint: "npm:^9.27.0"
-    fast-srp-hap: "npm:^2.0.4"
     husky: "npm:^9.1.7"
     lint-staged: "npm:^17.0.4"
-    multicast-dns: "npm:^7.2.5"
     prettier: "npm:^3.5.3"
     semantic-release: "npm:^25.0.3"
     tsx: "npm:^4.19.4"
@@ -624,7 +632,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@noble/ciphers@npm:^2.2.0":
+"@noble/ciphers@npm:^2.1.1":
   version: 2.2.0
   resolution: "@noble/ciphers@npm:2.2.0"
   checksum: 10c0/56396fa9b2cd7863999d9d70c6cbfcc03db9644cbbac9bb9d383d18f701bee3eb09f36878d8252a763c8d1fb6f0807339e06e2d28f18b14c525133c57c14508d
@@ -1407,15 +1415,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/dns-packet@npm:*":
-  version: 5.6.5
-  resolution: "@types/dns-packet@npm:5.6.5"
-  dependencies:
-    "@types/node": "npm:*"
-  checksum: 10c0/70fa9cb77a614f65288a48749d28cc9f40ce6c60980e2b75b25eac0b4e1e4109d14edf5151fa5e7b10aae1ec6b1094a2f171b9941191ff4c9a7afe23116b9edc
-  languageName: node
-  linkType: hard
-
 "@types/estree@npm:1.0.8":
   version: 1.0.8
   resolution: "@types/estree@npm:1.0.8"
@@ -1434,25 +1433,6 @@ __metadata:
   version: 7.0.15
   resolution: "@types/json-schema@npm:7.0.15"
   checksum: 10c0/a996a745e6c5d60292f36731dd41341339d4eeed8180bb09226e5c8d23759067692b1d88e5d91d72ee83dfc00d3aca8e7bd43ea120516c17922cbcb7c3e252db
-  languageName: node
-  linkType: hard
-
-"@types/multicast-dns@npm:^7.2.4":
-  version: 7.2.4
-  resolution: "@types/multicast-dns@npm:7.2.4"
-  dependencies:
-    "@types/dns-packet": "npm:*"
-    "@types/node": "npm:*"
-  checksum: 10c0/f2d7e62cd6cbd1042e2f1c42b9dfa1e5f6c509836d86f2d4b16d803bb0cb3d30e2c740e54ba9d887adbf0b67fb17cd636b5a34efd1911ed5df55a8c4de85e48a
-  languageName: node
-  linkType: hard
-
-"@types/node@npm:*":
-  version: 25.9.2
-  resolution: "@types/node@npm:25.9.2"
-  dependencies:
-    undici-types: "npm:>=7.24.0 <7.24.7"
-  checksum: 10c0/f14c0d56361febb985eccc45cf0834ee6e2f07c4389a636f3e1a55ebde320077a80bface18c9afd3092f5fa295925502c1a9d55f805efa813f634aa9c941cbac
   languageName: node
   linkType: hard
 
@@ -1913,7 +1893,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"bplist-creator@npm:^0.1.1":
+"bplist-creator@npm:^0.1.0":
   version: 0.1.1
   resolution: "bplist-creator@npm:0.1.1"
   dependencies:
@@ -6009,13 +5989,6 @@ __metadata:
   bin:
     uglifyjs: bin/uglifyjs
   checksum: 10c0/83b0a90eca35f778e07cad9622b80c448b6aad457c9ff8e568afed978212b42930a95f9e1be943a1ffa4258a3340fbb899f41461131c05bb1d0a9c303aed8479
-  languageName: node
-  linkType: hard
-
-"undici-types@npm:>=7.24.0 <7.24.7":
-  version: 7.24.6
-  resolution: "undici-types@npm:7.24.6"
-  checksum: 10c0/d9cd8befb643ac904615c280a095ba4240531f6bb4a5e75a22a7483630ca8d3f1016d2ab6ace6ceda1f63b3a2db2fe037fafe121d6917a0187573aa548ff78ca
   languageName: node
   linkType: hard
 

@@ -1,23 +1,3 @@
-import {
-  connect as connectAppleTv,
-  disconnect as disconnectAppleTv,
-  finishAirPlayPairing,
-  finishCompanionPairing,
-  getKeyboardFocusState,
-  getText,
-  isConnected as isAppleTvConnected,
-  scan,
-  sendKey,
-  sendKeyDown,
-  sendKeyUp,
-  serializeCredentials,
-  setText,
-  startAirPlayPairing,
-  startCompanionPairing,
-  type AppleTVDevice as InternalAppleTvDevice,
-  type Credentials as InternalAppleTvCredentials,
-  type PairingSession as InternalPairingSession,
-} from "../vendor/atvjs/index.js";
 import type {
   AppleTvBridge,
   AppleTvConnection,
@@ -25,80 +5,169 @@ import type {
   AppleTvDiscoveryResult,
   AppleTvKeyName,
   AppleTvPairingDriver,
-  AppleTvPairingResult,
   CreateAppleTvConnectionOptions,
   CreateAppleTvPairingOptions,
   DiscoverAppleTvOptions,
 } from "./types.js";
+
+type AtvJsModule = Record<string, unknown>;
+
+type AtvJsDevice = {
+  name: string;
+  address: string;
+  port: number;
+  airplayPort: number;
+  identifier: string;
+  model: string;
+  properties: Record<string, string>;
+};
+
+type AtvJsCredentials = {
+  airplay: string;
+  companion: string;
+};
+
+type AtvJsConnection = {
+  protocol: unknown;
+};
+
+type PairingState = {
+  protocol: "airplay" | "companion";
+  session: unknown;
+};
 
 const DefaultCompanionPort = 49152;
 const DefaultAirPlayPort = 7000;
 
 export class AtvJsBridge implements AppleTvBridge {
   async discover(options: DiscoverAppleTvOptions = {}): Promise<AppleTvDiscoveryResult[]> {
+    const module = await loadAtvJs();
+    const scan = requireFunction(module, "scan");
     const devices = await scan(options.timeoutMs ?? 5_000);
-    return devices.map(normalizeDiscovery);
+    if (!Array.isArray(devices)) return [];
+    return devices.map((device) => normalizeDiscovery(device as AtvJsDevice));
   }
 
   async createPairing(options: CreateAppleTvPairingOptions): Promise<AppleTvPairingDriver> {
-    let sessions: Array<{ protocol: "airplay" | "companion"; session: InternalPairingSession }> =
-      [];
-    let startedProtocols: Array<"airplay" | "companion"> = [];
+    const module = await loadAtvJs();
+    const startAirPlayPairing = requireFunction(module, "startAirPlayPairing");
+    const finishAirPlayPairing = requireFunction(module, "finishAirPlayPairing");
+    const startCompanionPairing = requireFunction(module, "startCompanionPairing");
+    const finishCompanionPairing = requireFunction(module, "finishCompanionPairing");
+    const serializeCredentials = requireSyncFunction(module, "serializeCredentials");
+
+    let pairing: PairingState | undefined;
+    let credentials: AppleTvCredentials = {
+      ...options.credentials,
+      identifier: options.identifier,
+    };
+    let resolvedDevice: AtvJsDevice | undefined;
 
     return {
       start: async () => {
-        if (sessions.length > 0) {
-          return {
-            serviceName: "apple-tv",
-            deviceName: options.name,
-            protocols: startedProtocols,
+        if (!resolvedDevice) {
+          resolvedDevice = await resolveDevice(module, options);
+        }
+        if (!pairing) {
+          pairing = {
+            protocol: "airplay",
+            session: await startAirPlayPairing(resolvedDevice),
           };
         }
-
-        const device = await resolveDevice(options);
-        const nextSessions: Array<{
-          protocol: "airplay" | "companion";
-          session: InternalPairingSession;
-        }> = [];
-
-        nextSessions.push({ protocol: "airplay", session: await startAirPlayPairing(device) });
-        nextSessions.push({ protocol: "companion", session: await startCompanionPairing(device) });
-
-        sessions = nextSessions;
-        startedProtocols = nextSessions.map((entry) => entry.protocol);
-
         return {
           serviceName: "apple-tv",
-          deviceName: device.name,
-          protocols: startedProtocols,
+          deviceName: resolvedDevice.name,
+          protocols: ["airplay", "companion"],
         };
       },
       submitPin: async (pin) => {
-        const credentials: AppleTvCredentials = {
-          ...options.credentials,
-          identifier: options.identifier,
-        };
-        const results: AppleTvPairingResult[] = [];
-
-        for (const entry of sessions) {
-          results.push(
-            await finishPairing(entry.protocol, entry.session, pin, credentials, options.name),
-          );
+        if (!pairing || !resolvedDevice) {
+          throw new Error("pairing has not been started");
         }
 
-        return mergePairingResults(results, credentials);
+        const displayName = options.name ?? "librecontrol-apple-tv";
+        const activeProtocol = pairing.protocol;
+
+        try {
+          if (activeProtocol === "airplay") {
+            const raw = await finishAirPlayPairing(pairing.session, pin, displayName);
+            credentials = {
+              ...credentials,
+              airplay: serializeCredentialValue(serializeCredentials, raw),
+            };
+            pairing = {
+              protocol: "companion",
+              session: await startCompanionPairing(resolvedDevice),
+            };
+            return {
+              paired: false,
+              status: "awaiting-next-pin",
+              currentProtocol: "airplay",
+              nextProtocol: "companion",
+              credentials: { ...credentials },
+              message:
+                "AirPlay paired. Enter the new PIN shown on the Apple TV for Companion pairing.",
+            };
+          }
+
+          const raw = await finishCompanionPairing(pairing.session, pin, displayName);
+          credentials = {
+            ...credentials,
+            companion: serializeCredentialValue(serializeCredentials, raw),
+          };
+          pairing = undefined;
+          return {
+            paired: true,
+            status: "ok",
+            currentProtocol: "companion",
+            credentials: { ...credentials },
+          };
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+          pairing = undefined;
+          credentials = {
+            ...options.credentials,
+            identifier: options.identifier,
+          };
+          return {
+            paired: false,
+            status:
+              message.includes("pin") || message.includes("authentication failed")
+                ? "bad-pin"
+                : "error",
+            currentProtocol: activeProtocol,
+            credentials: { ...credentials },
+            message:
+              message.includes("pin") || message.includes("authentication failed")
+                ? "pairing failed; restart with /pair <id> and enter the PIN shown on screen"
+                : error instanceof Error
+                  ? error.message
+                  : String(error),
+          };
+        }
       },
       close: async () => {
-        sessions = [];
-        startedProtocols = [];
+        pairing = undefined;
       },
     };
   }
 
   async connect(options: CreateAppleTvConnectionOptions): Promise<AppleTvConnection> {
-    const device = await resolveDevice(options);
-    const credentials = requireCredentials(options);
-    const connection = await connectAppleTv(device, credentials);
+    const module = await loadAtvJs();
+    const connect = requireFunction(module, "connect");
+    const disconnect = requireFunction(module, "disconnect");
+    const isConnected = requireFunction(module, "isConnected");
+    const sendKey = requireFunction(module, "sendKey");
+    const sendKeyDown = requireFunction(module, "sendKeyDown");
+    const sendKeyUp = requireFunction(module, "sendKeyUp");
+    const setText = requireFunction(module, "setText");
+    const getText = requireFunction(module, "getText");
+    const getKeyboardFocusState = requireFunction(module, "getKeyboardFocusState");
+
+    const creds = requireCredentials(options);
+    const device = await resolveDevice(module, options);
+    const connection = (await connect(device, creds)) as AtvJsConnection;
 
     return {
       sendKey: async (key) => {
@@ -114,52 +183,36 @@ export class AtvJsBridge implements AppleTvBridge {
         await setText(connection, text);
       },
       getText: async () => {
-        return (await getText(connection)) ?? undefined;
+        const value = await getText(connection);
+        return typeof value === "string" ? value : undefined;
       },
       getKeyboardFocusState: async () => {
         return (await getKeyboardFocusState(connection)) ? "focused" : "unfocused";
       },
       isConnected: async () => {
-        return isAppleTvConnected(connection);
+        return Boolean(await isConnected(connection));
       },
       disconnect: async () => {
-        disconnectAppleTv(connection);
+        await disconnect(connection);
       },
     };
   }
 }
 
-async function finishPairing(
-  protocol: "airplay" | "companion",
-  session: InternalPairingSession,
-  pin: string,
-  credentials: AppleTvCredentials,
-  deviceName?: string,
-): Promise<AppleTvPairingResult> {
-  try {
-    const raw =
-      protocol === "airplay"
-        ? await finishAirPlayPairing(session, pin, deviceName)
-        : await finishCompanionPairing(session, pin, deviceName);
-    credentials[protocol] = serializeCredentials(raw);
-    return { paired: true, status: "ok", credentials: { ...credentials } };
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-    return {
-      paired: false,
-      status: message.includes("pin") ? "bad-pin" : "error",
-      credentials: { ...credentials },
-    };
-  }
+async function loadAtvJs(): Promise<AtvJsModule> {
+  return (await import("@bharper/atv-js")) as AtvJsModule;
 }
 
 async function resolveDevice(
+  module: AtvJsModule,
   options: CreateAppleTvConnectionOptions | CreateAppleTvPairingOptions,
-): Promise<InternalAppleTvDevice> {
-  const discovered = await scan(3_000);
-  const match = discovered.find((device) => matchesDevice(device, options));
-  if (match) return match;
+): Promise<AtvJsDevice> {
+  const scan = requireFunction(module, "scan");
+  const devices = await scan(3_000);
+  if (Array.isArray(devices)) {
+    const matched = devices.find((device) => matchesDevice(device as AtvJsDevice, options));
+    if (matched) return matched as AtvJsDevice;
+  }
 
   return {
     name: options.name ?? `Apple TV ${options.host}`,
@@ -173,7 +226,7 @@ async function resolveDevice(
 }
 
 function matchesDevice(
-  device: InternalAppleTvDevice,
+  device: AtvJsDevice,
   options: CreateAppleTvConnectionOptions | CreateAppleTvPairingOptions,
 ): boolean {
   return Boolean(
@@ -183,7 +236,36 @@ function matchesDevice(
   );
 }
 
-function normalizeDiscovery(device: InternalAppleTvDevice): AppleTvDiscoveryResult {
+function requireCredentials(options: CreateAppleTvConnectionOptions): AtvJsCredentials {
+  if (!options.credentials?.airplay || !options.credentials?.companion) {
+    throw new Error("device is not fully paired; run /pair <id> and complete both PIN steps first");
+  }
+  return {
+    airplay: options.credentials.airplay,
+    companion: options.credentials.companion,
+  };
+}
+
+function requireFunction(
+  module: AtvJsModule,
+  name: string,
+): (...args: unknown[]) => Promise<unknown> {
+  const fn = module[name];
+  if (typeof fn !== "function") {
+    throw new Error(`@bharper/atv-js is missing required export ${name}`);
+  }
+  return fn as (...args: unknown[]) => Promise<unknown>;
+}
+
+function requireSyncFunction(module: AtvJsModule, name: string): (...args: unknown[]) => unknown {
+  const fn = module[name];
+  if (typeof fn !== "function") {
+    throw new Error(`@bharper/atv-js is missing required export ${name}`);
+  }
+  return fn as (...args: unknown[]) => unknown;
+}
+
+function normalizeDiscovery(device: AtvJsDevice): AppleTvDiscoveryResult {
   return {
     id: device.identifier || device.address,
     identifier: device.identifier,
@@ -196,29 +278,14 @@ function normalizeDiscovery(device: InternalAppleTvDevice): AppleTvDiscoveryResu
   };
 }
 
-function requireCredentials(options: CreateAppleTvConnectionOptions): InternalAppleTvCredentials {
-  if (!options.credentials?.airplay || !options.credentials?.companion) {
-    throw new Error("Apple TV connection requires both airplay and companion credentials");
-  }
-  return {
-    airplay: options.credentials.airplay,
-    companion: options.credentials.companion,
-  };
-}
-
-function mergePairingResults(
-  results: AppleTvPairingResult[],
-  credentials: AppleTvCredentials,
-): AppleTvPairingResult {
-  if (results.length === 0) {
-    return { paired: false, status: "unknown", credentials };
-  }
-  if (results.every((result) => result.paired)) {
-    return { paired: true, status: "ok", credentials };
-  }
-  return (
-    results.find((result) => !result.paired) ?? { paired: false, status: "unknown", credentials }
-  );
+function serializeCredentialValue(
+  serializeCredentials: (...args: unknown[]) => unknown,
+  value: unknown,
+): string {
+  if (typeof value === "string") return value;
+  const serialized = serializeCredentials(value);
+  if (typeof serialized === "string") return serialized;
+  throw new Error("Apple TV pairing returned credentials in an unsupported format");
 }
 
 function mapAtvJsKey(key: AppleTvKeyName): string {

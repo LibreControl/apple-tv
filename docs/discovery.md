@@ -2,8 +2,8 @@
 
 `@librecontrol/apple-tv` discovers Apple TV devices through the configured bridge.
 
-The default bridge uses the vendored implementation under `src/vendor/atvjs`, which handles Apple
-TV mDNS scanning and returns usable device records for subsequent pairing and remote control.
+The default bridge is `@bharper/atv-js`, which already handles Apple TV mDNS scanning and
+returns usable device records for subsequent pairing and remote control.
 
 ## Current Shape
 

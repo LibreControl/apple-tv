@@ -7,5 +7,4 @@ coverage/
 .libretv/
 .google-tv-protocol/
 .pytest_cache/
-src/vendor/
 yarn.lock

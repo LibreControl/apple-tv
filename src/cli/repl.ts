@@ -101,9 +101,17 @@ async function runCommand(line: string, devices: CliDevice[], session: Session):
   if (slash === "code") {
     if (!session.pairing || !session.selected) throw new Error("start with /pair <id>");
     const result = await session.pairing.submitCode(args.join(""));
-    if (result.paired && result.credentials) session.selected.credentials = result.credentials;
+    if (result.credentials) session.selected.credentials = result.credentials;
+    if (result.status === "awaiting-next-pin") {
+      console.log(
+        result.message ?? "first pairing step completed; enter the next PIN with /code <pin>",
+      );
+      return;
+    }
     console.log(
-      result.paired ? `paired ${session.selected.name}` : `pairing failed: ${result.status}`,
+      result.paired
+        ? `paired ${session.selected.name}`
+        : (result.message ?? `pairing failed: ${result.status}`),
     );
     await session.pairing.close();
     session.pairing = undefined;

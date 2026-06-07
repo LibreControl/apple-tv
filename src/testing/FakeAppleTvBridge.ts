@@ -1,7 +1,6 @@
 import type {
   AppleTvBridge,
   AppleTvConnection,
-  AppleTvCredentials,
   AppleTvDiscoveryResult,
   AppleTvKeyName,
   AppleTvPairingDriver,
@@ -17,6 +16,7 @@ export class FakeAppleTvBridge implements AppleTvBridge {
   paired = false;
   connected = false;
   textValue = "";
+  private pairingStage: "idle" | "airplay" | "companion" = "idle";
 
   constructor(options: { discoveryResults?: AppleTvDiscoveryResult[]; pairingCode?: string } = {}) {
     this.discoveryResults = options.discoveryResults ?? [
@@ -40,27 +40,59 @@ export class FakeAppleTvBridge implements AppleTvBridge {
 
   async createPairing(options: CreateAppleTvPairingOptions): Promise<AppleTvPairingDriver> {
     return {
-      start: async () => ({
-        serviceName: "apple-tv",
-        deviceName: options.name,
-        protocols: ["airplay", "companion"],
-      }),
+      start: async () => {
+        this.pairingStage = "airplay";
+        return {
+          serviceName: "apple-tv",
+          deviceName: options.name,
+          protocols: ["airplay", "companion"],
+        };
+      },
       submitPin: async (pin): Promise<AppleTvPairingResult> => {
-        this.paired = pin === this.pairingCode;
-        const credentials: AppleTvCredentials | undefined = this.paired
-          ? {
+        if (this.pairingStage === "airplay") {
+          if (pin !== this.pairingCode) {
+            this.pairingStage = "idle";
+            this.paired = false;
+            return {
+              paired: false,
+              status: "bad-pin",
+              currentProtocol: "airplay",
+              message: "wrong PIN for AirPlay pairing; restart pairing",
+            };
+          }
+          this.pairingStage = "companion";
+          return {
+            paired: false,
+            status: "awaiting-next-pin",
+            currentProtocol: "airplay",
+            nextProtocol: "companion",
+            credentials: {
               identifier: options.identifier ?? options.host,
               airplay: `airplay:${pin}`,
-              companion: `companion:${pin}`,
-            }
-          : undefined;
+            },
+            message: "AirPlay paired; enter the Companion PIN shown on the Apple TV",
+          };
+        }
+
+        this.paired = pin === this.pairingCode;
+        this.pairingStage = "idle";
         return {
           paired: this.paired,
           status: this.paired ? "ok" : "bad-pin",
-          credentials,
+          currentProtocol: "companion",
+          credentials: this.paired
+            ? {
+                identifier: options.identifier ?? options.host,
+                airplay: `airplay:${this.pairingCode}`,
+                companion: `companion:${pin}`,
+              }
+            : undefined,
+          message: this.paired ? undefined : "wrong PIN for Companion pairing; restart pairing",
         };
       },
-      close: async () => undefined,
+      close: async () => {
+        this.pairingStage = "idle";
+      },
     };
   }
 

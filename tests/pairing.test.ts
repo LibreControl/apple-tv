@@ -8,9 +8,16 @@ describe("PairingClient", () => {
     const client = new PairingClient({ host: "192.168.1.20", bridge });
 
     const handshake = await client.start();
+    const firstResult = await client.submitCode("1234");
     const result = await client.submitCode("1234");
 
     expect(handshake.protocols).toEqual(["airplay", "companion"]);
+    expect(firstResult).toMatchObject({
+      paired: false,
+      status: "awaiting-next-pin",
+      currentProtocol: "airplay",
+      nextProtocol: "companion",
+    });
     expect(result).toMatchObject({ paired: true, status: "ok" });
   });
 

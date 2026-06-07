@@ -21,9 +21,9 @@ This package mirrors the `google-tv` repo shape so the LibreControl device adapt
 @librecontrol/remote
 ```
 
-The Apple TV implementation uses a bridge-based protocol layer. The default bridge is backed by
-the vendored in-repo implementation under `src/vendor/atvjs`, so this package stays self-contained
-at the Apple TV protocol layer instead of depending on a separate adapter package.
+The Apple TV implementation uses a bridge-based protocol layer. The first bridge targets
+`@bharper/atv-js`, which already covers Apple TV discovery, AirPlay pairing, Companion
+pairing, remote keys, and keyboard input.
 
 ## Install For Local Development
 
@@ -101,9 +101,3 @@ await tv.disconnect();
 This scaffold keeps the same adapter, client, CLI, testing, and docs layout as `google-tv`,
 but swaps the low-level protocol stack for an Apple TV bridge. The public API is intentionally
 small while the protocol implementation matures.
-
-## Attribution
-
-The vendored Apple TV implementation is derived from `bsharper/atvjs`, which documents itself as
-a partial TypeScript port of `pyatv`. It is included directly in this repository so the Apple TV
-adapter can ship as a single package.

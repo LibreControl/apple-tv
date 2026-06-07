@@ -42,8 +42,11 @@ export type DiscoverAppleTvOptions = {
 
 export type AppleTvPairingResult = {
   paired: boolean;
-  status: "ok" | "bad-pin" | "error" | "unknown";
+  status: "ok" | "bad-pin" | "error" | "unknown" | "awaiting-next-pin";
   credentials?: AppleTvCredentials;
+  currentProtocol?: "airplay" | "companion";
+  nextProtocol?: "airplay" | "companion";
+  message?: string;
 };
 
 export type AppleTvPairingHandshake = {
