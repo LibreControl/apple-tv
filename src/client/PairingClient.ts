@@ -1,4 +1,4 @@
-import { AtvJsBridge } from "../bridge/AtvJsBridge.js";
+import { NativeAppleTvBridge } from "../bridge/NativeAppleTvBridge.js";
 import type {
   AppleTvBridge,
   AppleTvCredentials,
@@ -22,7 +22,7 @@ export class PairingClient {
 
   constructor(options: PairingClientOptions) {
     this.options = options;
-    this.bridge = options.bridge ?? new AtvJsBridge();
+    this.bridge = options.bridge ?? new NativeAppleTvBridge();
   }
 
   async start(): Promise<AppleTvPairingHandshake> {

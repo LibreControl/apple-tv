@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { AtvJsBridge } from "../bridge/AtvJsBridge.js";
+import { NativeAppleTvBridge } from "../bridge/NativeAppleTvBridge.js";
 import type { AppleTvBridge, AppleTvConnection, AppleTvCredentials } from "../bridge/types.js";
 import { normalizeRemoteKeyName, type RemoteKeyName } from "../codec/remote.js";
 
@@ -15,11 +15,12 @@ export class RemoteClient extends EventEmitter {
   private readonly bridge: AppleTvBridge;
   private readonly options: RemoteClientOptions;
   private connection?: AppleTvConnection;
+  private voiceActive = false;
 
   constructor(options: RemoteClientOptions) {
     super();
     this.options = options;
-    this.bridge = options.bridge ?? new AtvJsBridge();
+    this.bridge = options.bridge ?? new NativeAppleTvBridge();
   }
 
   async connect(): Promise<void> {
@@ -56,6 +57,31 @@ export class RemoteClient extends EventEmitter {
     this.emit("sent", { type: "text", text });
   }
 
+  async assistant(): Promise<void> {
+    await this.requireConnection().assistant();
+    this.emit("sent", { type: "assistant" });
+  }
+
+  async voiceBegin(): Promise<void> {
+    await this.requireConnection().voiceStart();
+    this.voiceActive = true;
+    this.emit("sent", { type: "voice-start" });
+  }
+
+  async voiceEnd(): Promise<void> {
+    await this.requireConnection().voiceStop();
+    this.voiceActive = false;
+    this.emit("sent", { type: "voice-stop" });
+  }
+
+  async voiceStreamPcm(samples: Uint8Array): Promise<void> {
+    if (!this.voiceActive) {
+      throw new Error("voice session has not started; run voiceBegin first");
+    }
+    await this.requireConnection().voiceStreamPcm(samples);
+    this.emit("sent", { type: "voice-payload", bytes: samples.length });
+  }
+
   async getText(): Promise<string | undefined> {
     return await this.requireConnection().getText();
   }
@@ -71,6 +97,7 @@ export class RemoteClient extends EventEmitter {
   async close(): Promise<void> {
     await this.connection?.disconnect();
     this.connection = undefined;
+    this.voiceActive = false;
     this.emit("close");
   }
 

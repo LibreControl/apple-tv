@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - main
-      - master
       - develop
       - "feature/**"
       - "renovate/**"
@@ -15,24 +14,9 @@ permissions:
   contents: read
 
 jobs:
-  setup:
-    name: Setup
-    runs-on: ubuntu-latest
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: .nvmrc
-          cache: yarn
-      - run: corepack enable
-      - run: yarn install --immutable
-
   format:
     name: Format
-    needs: setup
     runs-on: ubuntu-latest
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -45,9 +29,7 @@ jobs:
 
   lint:
     name: Lint
-    needs: setup
     runs-on: ubuntu-latest
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -60,9 +42,7 @@ jobs:
 
   typecheck:
     name: Typecheck
-    needs: setup
     runs-on: ubuntu-latest
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -74,35 +54,114 @@ jobs:
       - run: yarn typecheck
 
   test:
-    name: Test
-    needs: setup
+    name: Test (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["20", "22"]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
-          node-version-file: .nvmrc
+          node-version: ${{ matrix.node }}
           cache: yarn
       - run: corepack enable
       - run: yarn install --immutable
       - run: yarn test
+      - run: yarn build
+      - name: Smoke compiled and packed entry points without a device
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { execFileSync, spawn } from 'node:child_process';
+          import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+          import { tmpdir } from 'node:os';
+          import path from 'node:path';
+          import { pathToFileURL } from 'node:url';
+
+          const root = process.cwd();
+          const temporary = await mkdtemp(path.join(tmpdir(), 'apple-tv-package-'));
+          const exportsCheck = `
+            import assert from 'node:assert/strict';
+            const api = await import(process.argv[1]);
+            for (const name of ['AppleTvAdapter', 'AppleTvDevice', 'createAppleTv',
+              'PairingClient', 'RemoteClient', 'discoverAppleTv', 'NativeAppleTvBridge']) {
+              assert.equal(typeof api[name], 'function', name);
+            }
+          `;
+
+          async function smokeCli(command, args) {
+            const cwd = await mkdtemp(path.join(temporary, 'cli-'));
+            const child = spawn(command, args, {
+              cwd,
+              stdio: ['pipe', 'pipe', 'pipe'],
+              signal: AbortSignal.timeout(15_000),
+            });
+            const commands = ['/help', '/status', '/exit'];
+            let stdout = '';
+            let stderr = '';
+            let pending = '';
+            try {
+              const code = await new Promise((resolve, reject) => {
+                child.on('error', reject);
+                child.on('close', resolve);
+                child.stdout.on('data', (data) => {
+                  stdout += data;
+                  pending += data;
+                  let prompt;
+                  while ((prompt = pending.indexOf('apple-tv> ')) >= 0) {
+                    pending = pending.slice(prompt + 'apple-tv> '.length);
+                    const command = commands.shift();
+                    if (command) child.stdin.write(`${command}\n`);
+                  }
+                });
+                child.stderr.on('data', (data) => { stderr += data; });
+              });
+              assert.equal(code, 0, stderr);
+              assert.equal(stderr, '');
+              assert.deepEqual(commands, []);
+              assert.match(stdout, /connected: false/);
+              assert.match(stdout, /pairing: false/);
+            } finally {
+              child.kill();
+            }
+          }
+
+          try {
+            process.chdir(temporary);
+            execFileSync(process.execPath, ['--input-type=module', '-e', exportsCheck,
+              pathToFileURL(path.join(root, 'dist/index.js')).href], { stdio: 'inherit' });
+            await smokeCli(process.execPath, [path.join(root, 'dist/cli/repl.js')]);
+            await writeFile(path.join(root, 'dist/obsolete-release-probe.txt'),
+              'A stale build artifact must never enter the published tarball.\n');
+            const packed = JSON.parse(execFileSync('npm', ['pack', '--json',
+              '--pack-destination', temporary], { cwd: root, encoding: 'utf8' }));
+            assert.equal(packed.length, 1);
+            assert.equal(packed[0].files.some(({ path: name }) =>
+              name.includes('obsolete-release-probe') || name.startsWith('dist/vendor/') ||
+              name.includes('AtvJsBridge')), false, 'stale distribution files entered the package');
+            const tarball = path.join(temporary, packed[0].filename);
+            execFileSync('npm', ['install', '--prefix', temporary, '--ignore-scripts',
+              '--no-audit', '--no-fund', '--package-lock=false', tarball], { stdio: 'inherit' });
+            execFileSync(process.execPath, ['--input-type=module', '-e', exportsCheck,
+              '@librecontrol/apple-tv'], { stdio: 'inherit' });
+            await smokeCli(path.join(temporary, 'node_modules/.bin/librecontrol-apple-tv'), []);
+          } finally {
+            process.chdir(root);
+            await rm(temporary, { recursive: true, force: true });
+          }
+          NODE
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-node-${{ matrix.node }}
+          path: dist/
+          if-no-files-found: error
 
   build:
     name: Build
     needs: [format, lint, typecheck, test]
     runs-on: ubuntu-latest
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: .nvmrc
-          cache: yarn
-      - run: corepack enable
-      - run: yarn install --immutable
-      - run: yarn build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dist
-          path: dist/
+      - name: Require every validation job
+        run: echo "Formatting, lint, types, Node 20/22 tests, builds, and package smoke checks passed."

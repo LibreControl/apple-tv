@@ -14,6 +14,8 @@ export type AppleTvKeyName =
   | "topMenu"
   | "home"
   | "homeHold"
+  | "power"
+  | "search"
   | "play"
   | "pause"
   | "playPause"
@@ -65,6 +67,10 @@ export type AppleTvConnection = {
   sendKey(key: AppleTvKeyName): Promise<void>;
   sendKeyDown(key: AppleTvKeyName): Promise<void>;
   sendKeyUp(key: AppleTvKeyName): Promise<void>;
+  assistant(): Promise<void>;
+  voiceStart(): Promise<void>;
+  voiceStop(): Promise<void>;
+  voiceStreamPcm(samples: Uint8Array): Promise<void>;
   inputText(text: string): Promise<void>;
   getText(): Promise<string | undefined>;
   getKeyboardFocusState(): Promise<"focused" | "unfocused" | "unknown">;

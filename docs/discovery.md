@@ -1,29 +1,34 @@
 # Discovery
 
-`@librecontrol/apple-tv` discovers Apple TV devices through the configured bridge.
+`discoverAppleTv()` uses the native `NativeAppleTvBridge` by default.
+The package owns DNS encoding, compressed-name parsing, mDNS queries, and service-record aggregation without runtime dependencies.
 
-The default bridge is `@bharper/atv-js`, which already handles Apple TV mDNS scanning and
-returns usable device records for subsequent pairing and remote control.
+## Service resolution
 
-## Current Shape
+Discovery queries `_companion-link._tcp.local` and `_airplay._tcp.local` over IPv4 mDNS on each non-loopback IPv4 interface.
+Queries request unicast responses on ephemeral UDP sockets, so scanning does not require exclusive access to port 5353.
+Responses may contain compressed DNS names and split PTR, SRV, TXT, A, and AAAA records across packets.
+The scanner follows service instances and target hostnames, then merges Companion and AirPlay records by target hostname or instance name.
+It also queries `_device-info._tcp.local` TXT records for the hardware model.
 
-- exported discovery entrypoint: `discoverAppleTv()`
-- default bridge: `AtvJsBridge`
-- test bridge: `FakeAppleTvBridge`
-- manual fallback: callers can still add a device directly by host/IP
+Only devices with a Companion service and an Apple TV model (`AppleTV…` or `J` followed by digits) are returned.
+IPv4 addresses are preferred; global IPv6 addresses from response records can also be used.
+Link-local IPv6 addresses are not selected because DNS AAAA records do not supply the required interface scope.
+IPv6-only mDNS networks are not currently scanned.
 
-## Why A Bridge
+The default discovery window is five seconds, with a repeated browse query halfway through.
+Malformed packets are ignored, DNS compression cycles and out-of-bounds records are rejected, and query/record counts are bounded.
+Sockets are closed when the deadline expires, including when an interface cannot send multicast traffic.
 
-The `google-tv` package owns its transport and wire codecs directly. Apple TV support has more
-moving pieces, including AirPlay pairing, Companion pairing, and remote key transport. Using a
-bridge keeps the repo structure aligned with `google-tv` while letting us swap protocol engines
-without changing the adapter or CLI surface.
+## Direct host use
 
-## Developer Constraints
+Callers can still supply a host directly through the API or CLI `/add <host> [name]`.
+Pairing and connection first attempt service discovery to resolve the advertised ports.
+When no matching service is found, direct-host use falls back to Companion port 49152 and AirPlay port 7000.
+These fallback ports are not guaranteed: devices advertising a different Companion port need working discovery.
 
-When changing discovery code:
+## Bridge contract
 
-- keep `discoverAppleTv()` independent from the CLI
-- preserve the bridge interface so tests can stay in-memory
-- keep direct-IP flows working even when mDNS is unavailable
-- prefer adding normalization at the bridge boundary instead of leaking upstream shapes into the adapter layer
+The public discovery entrypoint and adapter do not depend on CLI state.
+`AppleTvBridge` remains the boundary for discovery, pairing, and remote operations.
+`FakeAppleTvBridge` remains available for isolated client tests; its results are not protocol or hardware validation.

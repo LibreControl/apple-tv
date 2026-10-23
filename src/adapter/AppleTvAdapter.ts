@@ -95,6 +95,22 @@ export class AppleTvDevice {
     await this.requireRemote().text(text);
   }
 
+  async assistant(): Promise<void> {
+    await this.requireRemote().assistant();
+  }
+
+  async voiceStart(): Promise<void> {
+    await this.requireRemote().voiceBegin();
+  }
+
+  async voiceStop(): Promise<void> {
+    await this.requireRemote().voiceEnd();
+  }
+
+  async voiceStreamPcm(samples: Uint8Array): Promise<void> {
+    await this.requireRemote().voiceStreamPcm(samples);
+  }
+
   async getText(): Promise<string | undefined> {
     return await this.requireRemote().getText();
   }

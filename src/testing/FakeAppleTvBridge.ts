@@ -109,6 +109,19 @@ export class FakeAppleTvBridge implements AppleTvBridge {
       sendKeyUp: async (key) => {
         this.sent.push({ type: "key-up", key });
       },
+      assistant: async () => {
+        this.sent.push({ type: "assistant" });
+      },
+      voiceStart: async () => {
+        this.sent.push({ type: "voice-start" });
+      },
+      voiceStop: async () => {
+        this.sent.push({ type: "voice-stop" });
+      },
+      voiceStreamPcm: async (samples) => {
+        void samples;
+        this.sent.push({ type: "voice-payload" });
+      },
       inputText: async (text) => {
         this.textValue = text;
         this.sent.push({ type: "text", text });

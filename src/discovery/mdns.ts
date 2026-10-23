@@ -1,4 +1,4 @@
-import { AtvJsBridge } from "../bridge/AtvJsBridge.js";
+import { NativeAppleTvBridge } from "../bridge/NativeAppleTvBridge.js";
 import type {
   AppleTvBridge,
   AppleTvDiscoveryResult,
@@ -9,7 +9,7 @@ export type { AppleTvDiscoveryResult, DiscoverAppleTvOptions } from "../bridge/t
 
 export async function discoverAppleTv(
   options: DiscoverAppleTvOptions = {},
-  bridge: AppleTvBridge = new AtvJsBridge(),
+  bridge: AppleTvBridge = new NativeAppleTvBridge(),
 ): Promise<AppleTvDiscoveryResult[]> {
   return await bridge.discover(options);
 }

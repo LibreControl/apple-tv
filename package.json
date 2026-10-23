@@ -33,7 +33,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node scripts/clean-dist.mjs && tsc -p tsconfig.json",
     "clean": "node scripts/clean.mjs",
     "cli": "tsx src/cli/repl.ts",
     "format": "prettier --write .",
@@ -43,6 +43,7 @@
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "verify": "yarn typecheck && yarn lint && yarn format:check && yarn test && yarn build",
+    "prepack": "npm run build",
     "prepare": "husky"
   },
   "lint-staged": {
@@ -63,9 +64,6 @@
     "pairing",
     "protocol"
   ],
-  "dependencies": {
-    "@bharper/atv-js": "^0.3.4"
-  },
   "engines": {
     "node": ">=20"
   },

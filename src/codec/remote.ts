@@ -15,6 +15,9 @@ export const AppleTvRemoteKeys: Record<string, AppleTvKeyName> = {
   home: "home",
   homehold: "homeHold",
   home_hold: "homeHold",
+  power: "power",
+  search: "search",
+  assistant: "search",
   play: "play",
   pause: "pause",
   playpause: "playPause",
@@ -35,6 +38,21 @@ export const AppleTvRemoteKeys: Record<string, AppleTvKeyName> = {
 };
 
 export type RemoteKeyName = AppleTvKeyName;
+
+export const CanonicalRemoteKeyNames: RemoteKeyName[] = [
+  "home",
+  "menu",
+  "up",
+  "down",
+  "left",
+  "right",
+  "select",
+  "playPause",
+  "volumeUp",
+  "volumeDown",
+  "power",
+  "search",
+];
 
 export function normalizeRemoteKeyName(key: string): AppleTvKeyName {
   const normalized = key.replace(/[-\s]/g, "").toLowerCase();

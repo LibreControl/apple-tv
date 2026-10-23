@@ -6,5 +6,8 @@ describe("remote key normalization", () => {
     expect(normalizeRemoteKeyName("play-pause")).toBe("playPause");
     expect(normalizeRemoteKeyName("top_menu")).toBe("topMenu");
     expect(normalizeRemoteKeyName("volume-up")).toBe("volumeUp");
+    expect(normalizeRemoteKeyName("assistant")).toBe("search");
+    expect(normalizeRemoteKeyName("back")).toBe("menu");
+    expect(normalizeRemoteKeyName("power")).toBe("power");
   });
 });
