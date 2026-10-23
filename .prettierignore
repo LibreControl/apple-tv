@@ -8,3 +8,5 @@ coverage/
 .google-tv-protocol/
 .pytest_cache/
 yarn.lock
+# Release notes are generated and owned by semantic-release.
+CHANGELOG.md
