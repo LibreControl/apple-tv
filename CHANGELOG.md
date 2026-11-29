@@ -1,3 +1,10 @@
+## [1.0.1](https://github.com/LibreControl/apple-tv/compare/1.0.0...1.0.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* support Electron crypto and resolve exact Apple TV targets ([#1](https://github.com/LibreControl/apple-tv/issues/1)) ([99a5a4e](https://github.com/LibreControl/apple-tv/commit/99a5a4e5a838219eff7b889cccec09742a40f915))
+
 # 1.0.0 (2026-10-23)
 
 
