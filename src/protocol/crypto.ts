@@ -1,6 +1,5 @@
+import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
 import {
-  createCipheriv,
-  createDecipheriv,
   createHash,
   createPrivateKey,
   createPublicKey,
@@ -35,9 +34,8 @@ function nonce12(nonce: Buffer): Buffer {
 
 export function seal(key: Buffer, nonce: Buffer, plaintext: Buffer, aad = Buffer.alloc(0)): Buffer {
   requireLength(key, 32, "ChaCha20 key");
-  const cipher = createCipheriv("chacha20-poly1305", key, nonce12(nonce), { authTagLength: 16 });
-  cipher.setAAD(aad, { plaintextLength: plaintext.length });
-  return Buffer.concat([cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]);
+  const ciphertext = chacha20poly1305(key, nonce12(nonce), aad).encrypt(plaintext);
+  return Buffer.from(ciphertext.buffer, ciphertext.byteOffset, ciphertext.byteLength);
 }
 
 export function open(
@@ -48,12 +46,8 @@ export function open(
 ): Buffer {
   requireLength(key, 32, "ChaCha20 key");
   if (ciphertext.length < 16) throw new Error("Truncated authenticated ciphertext");
-  const decipher = createDecipheriv("chacha20-poly1305", key, nonce12(nonce), {
-    authTagLength: 16,
-  });
-  decipher.setAuthTag(ciphertext.subarray(-16));
-  decipher.setAAD(aad, { plaintextLength: ciphertext.length - 16 });
-  return Buffer.concat([decipher.update(ciphertext.subarray(0, -16)), decipher.final()]);
+  const plaintext = chacha20poly1305(key, nonce12(nonce), aad).decrypt(ciphertext);
+  return Buffer.from(plaintext.buffer, plaintext.byteOffset, plaintext.byteLength);
 }
 
 const prefixes = {

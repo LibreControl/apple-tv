@@ -1,8 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 const peer = vi.hoisted(() => ({
-  sockets: [] as { emit(event: string, packet?: Buffer): boolean; close: Mock }[],
+  sockets: [] as {
+    emit(event: string, packet?: Buffer): boolean;
+    close: Mock;
+    setMulticastInterface: Mock;
+    setMulticastTTL: Mock;
+  }[],
   sent: [] as Buffer[],
+  destinations: [] as { port: number; address: string }[],
+  bindings: [] as { port: number; address?: string }[],
 }));
 
 vi.mock("node:os", () => ({
@@ -15,11 +22,13 @@ vi.mock("node:dgram", async () => {
     close = vi.fn();
     setMulticastInterface = vi.fn();
     setMulticastTTL = vi.fn();
-    bind(): void {
+    bind(options: { port: number; address?: string }): void {
+      peer.bindings.push(options);
       this.emit("listening");
     }
-    send(packet: Buffer, _port: number, _address: string, callback: () => void): void {
+    send(packet: Buffer, port: number, address: string, callback: () => void): void {
       peer.sent.push(Buffer.from(packet));
+      peer.destinations.push({ port, address });
       callback();
     }
   }
@@ -95,12 +104,44 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   peer.sockets.length = 0;
   peer.sent.length = 0;
+  peer.destinations.length = 0;
+  peer.bindings.length = 0;
 });
 afterEach(() => {
   vi.useRealTimers();
 });
 
 describe("native discovery simulated DNS peer", () => {
+  it("preserves multicast defaults and permits explicit loopback discovery transport", async () => {
+    const defaults = discoverDevices(100);
+    expect(peer.bindings).toEqual([{ port: 0, address: "192.0.2.10" }]);
+    expect(peer.destinations).toEqual([
+      { port: 5353, address: "224.0.0.251" },
+      { port: 5353, address: "224.0.0.251" },
+    ]);
+    expect(peer.sockets[0].setMulticastInterface).toHaveBeenCalledWith("192.0.2.10");
+    expect(peer.sockets[0].setMulticastTTL).toHaveBeenCalledWith(255);
+    await vi.advanceTimersByTimeAsync(100);
+    await defaults;
+
+    peer.destinations.length = 0;
+    const resolution = resolveDevice(
+      { host: "192.0.2.20" },
+      { mdnsAddress: "127.0.0.1", mdnsPort: 15353, networkInterfaces: ["127.0.0.1"] },
+    );
+    expect(peer.bindings.at(-1)).toEqual({ port: 0, address: "127.0.0.1" });
+    expect(peer.sockets[1].setMulticastInterface).not.toHaveBeenCalled();
+    expect(peer.sockets[1].setMulticastTTL).not.toHaveBeenCalled();
+    peer.sockets[1].emit("message", deviceAnswer("Loopback peer"));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await resolution).toMatchObject({ name: "Loopback peer", port: 49153 });
+    expect(peer.destinations.length).toBeGreaterThan(2);
+    expect(
+      peer.destinations.every(({ port, address }) => port === 15353 && address === "127.0.0.1"),
+    ).toBe(true);
+    expect(peer.sockets[1].close).toHaveBeenCalledOnce();
+  });
+
   it.each(["Living.Room", "Living\\Room", "Living.\\Room"])(
     "preserves literal instance-label punctuation in follow-up questions: %s",
     async (name) => {

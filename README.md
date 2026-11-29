@@ -21,8 +21,10 @@ This package mirrors the `google-tv` repo shape so the LibreControl device adapt
 @librecontrol/remote
 ```
 
-The package owns its protocol implementation and has no runtime package dependencies.
-`NativeAppleTvBridge` implements mDNS discovery, AirPlay and Companion pairing, authenticated encrypted Companion sessions, remote keys, keyboard input, and voice-streaming commands using Node built-ins.
+The package owns its protocol implementation and requires Node.js 20.19.0 or newer.
+`NativeAppleTvBridge` implements mDNS discovery, AirPlay and Companion pairing, authenticated encrypted Companion sessions, remote keys, keyboard input, and voice-streaming commands.
+ChaCha20-Poly1305 uses pinned `@noble/ciphers` 2.4.0 instead of depending on an OpenSSL cipher being available in the host runtime, including Electron.
+Other cryptographic primitives and networking use Node built-ins; no Electron runtime dependency is required.
 The adapter, clients, and CLI share the `AppleTvBridge` contract.
 
 ## Install For Local Development
@@ -172,7 +174,9 @@ Device support for each command, especially volume and voice, must be establishe
 
 Tests exercise wire codecs, cryptographic vectors, simulated authenticated peers, and transport failures.
 Those checks do not establish physical-device pairing, visible button effects, text entry, or Siri recognition.
-See [Discovery](docs/discovery.md) for network limitations and direct-host port fallback behavior.
+See [Discovery](docs/discovery.md) for network limitations, optional discovery transport overrides, and the explicit target-resolution contract.
+Pairing and connection require discovery: an exact saved identifier takes precedence over a stale host; without an identifier, the address must uniquely match.
+Shared display names never select a target, and missing or ambiguous targets fail instead of using fabricated devices or fallback ports.
 
 ## Hardware verification
 

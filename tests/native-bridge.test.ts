@@ -1,18 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppleTvAdapter, createAppleTv } from "../src/adapter/AppleTvAdapter.js";
 import { RemoteClient } from "../src/client/RemoteClient.js";
+import { NativeAppleTvBridge } from "../src/bridge/NativeAppleTvBridge.js";
 import { AppleTvPeer } from "./helpers/apple-tv-peer.js";
 
 // Only discovery is replaced. Auth, bridge, TCP framing, encryption, codecs and
 // public adapter/client are the production implementations, using ephemeral ports.
-const discovery = vi.hoisted(() => ({ device: {} }));
+const discovery = vi.hoisted(() => ({ device: {}, resolve: vi.fn(), discover: vi.fn() }));
 vi.mock("../src/discovery/native.js", () => ({
-  resolveDevice: async () => discovery.device,
+  resolveDevice: async (...args: unknown[]) => {
+    discovery.resolve(...args);
+    return discovery.device;
+  },
+  discoverDevices: async (...args: unknown[]) => {
+    discovery.discover(...args);
+    return [discovery.device];
+  },
 }));
 
 let peer: AppleTvPeer;
 const closeClients: Array<() => Promise<void>> = [];
 beforeEach(async () => {
+  vi.clearAllMocks();
   peer = new AppleTvPeer();
   discovery.device = await peer.start();
 });
@@ -35,11 +44,23 @@ async function remote() {
 
 describe("authenticated Apple TV behavioral regressions", () => {
   it("pairs fresh over AirPlay HTTP and Companion TCP, then reconnects with saved credentials", async () => {
-    const device = createAppleTv({ host: "127.0.0.1" });
+    const transport = {
+      mdnsAddress: "127.0.0.1",
+      mdnsPort: 15353,
+      networkInterfaces: ["127.0.0.1"],
+    };
+    const bridge = new NativeAppleTvBridge(transport);
+    await bridge.discover({ timeoutMs: 100 });
+    expect(discovery.discover).toHaveBeenCalledWith(100, transport);
+    const device = createAppleTv({ host: "127.0.0.1", bridge });
     closeClients.push(() => device.disconnect());
     const pairing = await device.startPairing();
     closeClients.push(() => pairing.close());
     expect(pairing.protocols).toEqual(["airplay", "companion"]);
+    expect(discovery.resolve).toHaveBeenCalledWith(
+      expect.objectContaining({ host: "127.0.0.1" }),
+      transport,
+    );
     expect(await pairing.submitCode("1234")).toMatchObject({
       paired: false,
       status: "awaiting-next-pin",
@@ -53,6 +74,11 @@ describe("authenticated Apple TV behavioral regressions", () => {
     expect(credentials?.companion).toBeTruthy();
     expect(credentials?.airplay).not.toBe(credentials?.companion);
     await device.connect();
+    expect(discovery.resolve).toHaveBeenCalledTimes(2);
+    expect(discovery.resolve).toHaveBeenLastCalledWith(
+      expect.objectContaining({ host: "127.0.0.1" }),
+      transport,
+    );
     await device.sendKey("home");
     await device.disconnect();
     const saved = new AppleTvAdapter().createDevice({ host: "127.0.0.1", credentials });

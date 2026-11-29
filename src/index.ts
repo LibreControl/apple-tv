@@ -14,6 +14,7 @@ export {
 } from "./discovery/mdns.js";
 export { AppleTvRemoteKeys, normalizeRemoteKeyName, type RemoteKeyName } from "./codec/remote.js";
 export { NativeAppleTvBridge } from "./bridge/NativeAppleTvBridge.js";
+export type { NativeDiscoveryTransport } from "./discovery/native.js";
 export { FakeAppleTvBridge, createFakeAppleTvBridge } from "./testing/FakeAppleTvBridge.js";
 export type {
   AppleTvBridge,

@@ -114,6 +114,19 @@ describe("Companion socket transport", () => {
     expect(connection.isConnected).toBe(false);
   });
 
+  it("authenticates the Companion header as additional data", async () => {
+    const { connection, socket, next } = await peer();
+    const key = Buffer.alloc(32, 7);
+    connection.enableEncryption(key, key);
+    const pending = expect(connection.sendCommand("header-tamper")).rejects.toThrow();
+    await next();
+    const packet = encrypted(encodeOpack({ _t: 1, _i: "event", _c: {} }), key, 0n);
+    packet[0] = 9;
+    socket.write(packet);
+    await pending;
+    expect(connection.isConnected).toBe(false);
+  });
+
   it("bounds requests, rejects command errors and remains usable after a command timeout", async () => {
     const { connection, socket, next } = await peer(50);
     const timedOut = expect(connection.sendCommand("ignored")).rejects.toThrow("timeout");
