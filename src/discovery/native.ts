@@ -17,6 +17,12 @@ export type NativeDevice = {
   addresses: string[];
 };
 
+export type NativeDiscoveryTransport = {
+  mdnsAddress?: string;
+  mdnsPort?: number;
+  networkInterfaces?: string[];
+};
+
 type DnsRecord = {
   name: string;
   type: number;
@@ -149,7 +155,10 @@ function question(name: string, type: number): Buffer {
   return Buffer.concat([header, ...parts, tail]);
 }
 
-export async function discoverDevices(timeoutMs = 5000): Promise<NativeDevice[]> {
+export async function discoverDevices(
+  timeoutMs = 5000,
+  transport: NativeDiscoveryTransport = {},
+): Promise<NativeDevice[]> {
   if (!Number.isFinite(timeoutMs) || timeoutMs < 0 || timeoutMs > 2_147_483_647)
     throw new Error("invalid discovery timeout");
   if (timeoutMs === 0) return [];
@@ -157,12 +166,13 @@ export async function discoverDevices(timeoutMs = 5000): Promise<NativeDevice[]>
   const sockets: dgram.Socket[] = [];
   const interfaces = [
     ...new Set(
-      Object.values(networkInterfaces()).flatMap(
-        (entries) =>
-          entries
-            ?.filter((entry) => entry.family === "IPv4" && !entry.internal)
-            .map((entry) => entry.address) ?? [],
-      ),
+      transport.networkInterfaces ??
+        Object.values(networkInterfaces()).flatMap(
+          (entries) =>
+            entries
+              ?.filter((entry) => entry.family === "IPv4" && !entry.internal)
+              .map((entry) => entry.address) ?? [],
+        ),
     ),
   ];
   const closeSocket = (socket: dgram.Socket): void => {
@@ -174,12 +184,16 @@ export async function discoverDevices(timeoutMs = 5000): Promise<NativeDevice[]>
   };
   const transmit = (socket: dgram.Socket, packet: Buffer): void => {
     try {
-      socket.send(packet, 5353, MulticastAddress, () => {});
+      socket.send(
+        packet,
+        transport.mdnsPort ?? 5353,
+        transport.mdnsAddress ?? MulticastAddress,
+        () => {},
+      );
     } catch {
       closeSocket(socket);
     }
   };
-  // Promise.withResolvers is unavailable on the supported Node 20 runtime.
   await new Promise<void>((resolve) => {
     let finished = false;
     const queries = new Set<string>();
@@ -248,8 +262,10 @@ export async function discoverDevices(timeoutMs = 5000): Promise<NativeDevice[]>
       socket.once("listening", () => {
         if (finished) return;
         try {
-          if (address) socket.setMulticastInterface(address);
-          socket.setMulticastTTL(255);
+          if (!transport.mdnsAddress || transport.mdnsAddress === MulticastAddress) {
+            if (address) socket.setMulticastInterface(address);
+            socket.setMulticastTTL(255);
+          }
           for (const service of Services) transmit(socket, question(service, 12));
         } catch {
           closeSocket(socket);
@@ -350,30 +366,38 @@ function normalizedAddress(address: string): string {
   }
 }
 
-export async function resolveDevice(options: {
+type DeviceTarget = {
   host: string;
   identifier?: string;
   name?: string;
-}): Promise<NativeDevice> {
-  const devices = await discoverDevices(3000);
+};
+
+export async function resolveDevice(
+  options: DeviceTarget,
+  transport?: NativeDiscoveryTransport,
+): Promise<NativeDevice> {
+  return resolveDiscoveredDevice(await discoverDevices(3000, transport), options);
+}
+
+export function resolveDiscoveredDevice(
+  devices: NativeDevice[],
+  options: DeviceTarget,
+): NativeDevice {
   const requestedAddress = normalizedAddress(options.host);
-  const found = devices.find(
-    (device) =>
-      device.addresses.some((address) => normalizedAddress(address) === requestedAddress) ||
-      normalizedAddress(device.address) === requestedAddress ||
-      (options.identifier && device.identifier === options.identifier) ||
-      (options.name && device.name === options.name),
-  );
-  return (
-    found ?? {
-      name: options.name ?? `Apple TV ${options.host}`,
-      address: options.host,
-      port: 49152,
-      airplayPort: 7000,
-      identifier: options.identifier ?? options.host,
-      model: "",
-      properties: {},
-      addresses: [options.host],
-    }
-  );
+  // Saved identifiers survive DHCP changes; stale addresses and shared names
+  // must never select a different receiver before an exact identifier match.
+  let found: NativeDevice | undefined;
+  for (const device of devices) {
+    const matches = options.identifier
+      ? device.identifier === options.identifier
+      : device.addresses.some((address) => normalizedAddress(address) === requestedAddress) ||
+        normalizedAddress(device.address) === requestedAddress;
+    if (!matches) continue;
+    if (found)
+      throw new Error("Apple TV target is ambiguous; scan again before pairing or connecting");
+    found = device;
+  }
+  if (!found)
+    throw new Error("Apple TV target was not discovered; scan again before pairing or connecting");
+  return found;
 }

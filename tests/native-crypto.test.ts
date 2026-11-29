@@ -58,8 +58,25 @@ describe("native authentication primitives", () => {
     const altered = Buffer.from(ciphertext);
     altered[0] = altered[0]! ^ 1;
     expect(() => open(key, nonce, altered, aad)).toThrow();
+    const alteredTag = Buffer.from(ciphertext);
+    alteredTag[alteredTag.length - 1] ^= 1;
+    expect(() => open(key, nonce, alteredTag, aad)).toThrow();
+    const alteredNonce = Buffer.from(nonce);
+    alteredNonce[0] ^= 1;
+    expect(() => open(key, alteredNonce, ciphertext, aad)).toThrow();
     expect(() => open(key, nonce, ciphertext, Buffer.alloc(0))).toThrow();
     expect(() => open(key, nonce, Buffer.alloc(15))).toThrow();
+  });
+
+  it("pads eight-byte pairing nonces with four leading zero bytes", () => {
+    const key = Buffer.alloc(32, 0x42);
+    const nonce = Buffer.from("PS-Msg05");
+    const paddedNonce = Buffer.concat([Buffer.alloc(4), nonce]);
+    const plaintext = Buffer.from("pairing identity");
+    const ciphertext = seal(key, nonce, plaintext);
+    expect(ciphertext).toEqual(seal(key, paddedNonce, plaintext));
+    expect(open(key, nonce, ciphertext)).toEqual(plaintext);
+    expect(() => seal(key, Buffer.alloc(7), plaintext)).toThrow("nonce");
   });
 
   it("gates SRP session keys on a correct server proof and rejects invalid public values", () => {

@@ -6,7 +6,12 @@ import {
   readKeyboardSession,
 } from "../codec/bplist.js";
 import { decodeOpack, encodeOpack, opackFloat } from "../codec/opack.js";
-import { discoverDevices, resolveDevice, type NativeDevice } from "../discovery/native.js";
+import {
+  discoverDevices,
+  resolveDevice,
+  type NativeDevice,
+  type NativeDiscoveryTransport,
+} from "../discovery/native.js";
 import { createAirplayPairing } from "../protocol/airplay.js";
 import {
   parseCredentials,
@@ -53,8 +58,10 @@ const MediaCodes: Partial<Record<AppleTvKeyName, number>> = {
 const VoiceChunkSize = 640;
 
 export class NativeAppleTvBridge implements AppleTvBridge {
+  constructor(private readonly discoveryTransport?: NativeDiscoveryTransport) {}
+
   async discover(options: DiscoverAppleTvOptions = {}): Promise<AppleTvDiscoveryResult[]> {
-    return (await discoverDevices(options.timeoutMs)).map((device) => ({
+    return (await discoverDevices(options.timeoutMs, this.discoveryTransport)).map((device) => ({
       id: device.identifier || device.address,
       identifier: device.identifier,
       name: device.name,
@@ -76,7 +83,7 @@ export class NativeAppleTvBridge implements AppleTvBridge {
     const name = options.name ?? "librecontrol-apple-tv";
     return {
       start: async () => {
-        device ??= await resolveDevice(options);
+        device ??= await resolveDevice(options, this.discoveryTransport);
         active ??= {
           protocol: "airplay",
           session: await createAirplayPairing(device.address, device.airplayPort, name),
@@ -162,7 +169,7 @@ export class NativeAppleTvBridge implements AppleTvBridge {
     }
     const credential = options.credentials.companion;
     const credentials = parseCredentials(credential);
-    const device = await resolveDevice(options);
+    const device = await resolveDevice(options, this.discoveryTransport);
     const protocol = new CompanionConnection(device.address, device.port);
     try {
       await protocol.connect();

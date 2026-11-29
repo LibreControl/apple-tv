@@ -1,7 +1,7 @@
 # Discovery
 
 `discoverAppleTv()` uses the native `NativeAppleTvBridge` by default.
-The package owns DNS encoding, compressed-name parsing, mDNS queries, and service-record aggregation without runtime dependencies.
+The package owns DNS encoding, compressed-name parsing, mDNS queries, and service-record aggregation using Node built-ins.
 
 ## Service resolution
 
@@ -20,12 +20,17 @@ The default discovery window is five seconds, with a repeated browse query halfw
 Malformed packets are ignored, DNS compression cycles and out-of-bounds records are rejected, and query/record counts are bounded.
 Sockets are closed when the deadline expires, including when an interface cannot send multicast traffic.
 
-## Direct host use
+## Pairing and connection target resolution
 
-Callers can still supply a host directly through the API or CLI `/add <host> [name]`.
-Pairing and connection first attempt service discovery to resolve the advertised ports.
-When no matching service is found, direct-host use falls back to Companion port 49152 and AirPlay port 7000.
-These fallback ports are not guaranteed: devices advertising a different Companion port need working discovery.
+Callers can supply a host through the API or CLI `/add <host> [name]`, but pairing and connection require a currently discovered target and use its advertised ports.
+A saved `identifier` must match exactly and takes precedence over the host, including a stale IP now owned by another receiver.
+Without an identifier, the host must match exactly one discovered device's primary address or address list; equivalent IPv6 spellings are normalized.
+Display names never select a receiver. Missing or ambiguous targets fail with a request to scan again; the bridge never fabricates a device or direct-host fallback ports.
+
+For controlled discovery networks and loopback peers, construct `new NativeAppleTvBridge({ mdnsAddress, mdnsPort, networkInterfaces })`.
+The optional `NativeDiscoveryTransport` fields override the query destination and local IPv4 addresses for discovery, pairing resolution, and connection resolution.
+A destination other than the default mDNS multicast address skips multicast socket configuration.
+Omitting these fields preserves LAN multicast discovery on `224.0.0.251:5353` and non-loopback IPv4 interfaces.
 
 ## Bridge contract
 

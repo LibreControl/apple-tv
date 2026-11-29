@@ -1,4 +1,5 @@
-import { createCipheriv, createDecipheriv, randomInt } from "node:crypto";
+import { chacha20poly1305 } from "@noble/ciphers/chacha.js";
+import { randomInt } from "node:crypto";
 import { createConnection, type Socket } from "node:net";
 import { decodeOpack, encodeOpack } from "../codec/opack.js";
 
@@ -180,14 +181,12 @@ export class CompanionConnection {
     header[0] = type;
     header.writeUIntBE(length, 1, 3);
     if (encrypted) {
-      const cipher = createCipheriv(
-        "chacha20-poly1305",
+      const ciphertext = chacha20poly1305(
         this.writeKey!,
         nonce(this.writeCounter++),
-        { authTagLength: 16 },
-      );
-      cipher.setAAD(header, { plaintextLength: payload.length });
-      payload = Buffer.concat([cipher.update(payload), cipher.final(), cipher.getAuthTag()]);
+        header,
+      ).encrypt(payload);
+      payload = Buffer.from(ciphertext.buffer, ciphertext.byteOffset, ciphertext.byteLength);
     }
     const socket = this.socket;
     socket.write(Buffer.concat([header, payload]), (error) => {
@@ -206,15 +205,10 @@ export class CompanionConnection {
       this.buffer = this.buffer.subarray(length + 4);
       if (this.readKey && payload.length) {
         if (payload.length < 16) throw new Error("Truncated encrypted Companion frame");
-        const decipher = createDecipheriv(
-          "chacha20-poly1305",
-          this.readKey,
-          nonce(this.readCounter++),
-          { authTagLength: 16 },
+        const plaintext = chacha20poly1305(this.readKey, nonce(this.readCounter++), header).decrypt(
+          payload,
         );
-        decipher.setAAD(header, { plaintextLength: payload.length - 16 });
-        decipher.setAuthTag(payload.subarray(-16));
-        payload = Buffer.concat([decipher.update(payload.subarray(0, -16)), decipher.final()]);
+        payload = Buffer.from(plaintext.buffer, plaintext.byteOffset, plaintext.byteLength);
       }
       const pending = this.exchanges.get(header[0]);
       if (pending) {
